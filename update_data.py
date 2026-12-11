@@ -37,12 +37,24 @@ def pick(columns, candidates, name):
     raise SystemExit(f"ERROR: no {name} column found. Columns are: {list(columns)}")
 
 
+def price_now(df):
+    """MCP (PTF) is day-ahead: the table holds the whole day, so pick the current hour's row."""
+    if {"date", "hour"} <= set(df.columns):
+        m = df[(df["hour"] == now.strftime("%H:00")) & (df["date"].astype(str).str.startswith(d0))]
+        if len(m):
+            return m.iloc[-1]
+    return last_row(df, "mcp")
+
+
 gen = fetch("rt-gen")
 cons = fetch("rt-cons")
 ptf = fetch("mcp")
 
 g_last = last_row(gen, "rt-gen")
-c_col = pick(cons.columns, ["consumption", "rtc", "value"], "consumption")
+cands = ["consumption", "rtc", "value"] + [
+    c for c in cons.columns if c not in ("date", "hour") and str(cons[c].dtype) != "object"
+]
+c_col = pick(cons.columns, cands, "consumption")
 p_col = pick(ptf.columns, ["price"], "price (TL)")
 
 # Map EPİAŞ column names (left) to the dashboard keys (right); adjust from the printed columns.
@@ -65,7 +77,7 @@ cons_vals = [float(v) for v in cons[c_col].dropna().tolist()]
 out = {
     "updated": now.isoformat(timespec="seconds"),
     "demandMW": cons_vals[-1],
-    "ptfTL": float(last_row(ptf, "mcp")[p_col]),
+    "ptfTL": float(price_now(ptf)[p_col]),
     "gen": g,
     "curve": [round(v / 1000, 1) for v in cons_vals[-24:]],
 }
